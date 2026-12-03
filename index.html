@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore observed Government of British Columbia climate funding awards by funded organization, recipient, activity, fiscal year and public organization.">
+  <title>BC Climate Financial Activity Explorer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23003249'/%3E%3Ccircle cx='25' cy='28' r='13' fill='%2300b5eb'/%3E%3Ccircle cx='40' cy='38' r='11' fill='%23fabb16'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to dashboard</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="wordmark" aria-label="Pacific Institute for Climate Solutions data project">
+        <span class="wordmark-mark" aria-hidden="true"></span>
+        <span>PICS data project</span>
+      </div>
+      <div class="header-actions">
+        <button class="review-mode-button" id="review-registry-button" type="button" hidden>Review edits <span id="review-override-count">0</span></button>
+        <button class="text-button" id="methodology-button" type="button">Methodology &amp; limits</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Government of British Columbia · FY 2019/20 onward</p>
+        <h1>BC Climate Financial Activity Explorer</h1>
+        <p class="lede">Trace who receives climate-related funding awards, what work is being funded, and how observed activity changes across fiscal years and public organizations.</p>
+      </div>
+      <div class="hero-note" role="note">
+        <strong>Contracts and grants are funding awards.</strong>
+        <span>Procurement contracts, grants and contribution agreements are analyzed together. Budgets, announcements, reported use and expenditures remain separate evidence layers.</span>
+      </div>
+    </section>
+
+    <section class="filter-shell" aria-labelledby="filter-heading">
+      <div class="filter-title-row">
+        <div>
+          <p class="eyebrow" id="filter-heading">Dashboard filters</p>
+          <p class="filter-status" id="filter-status" aria-live="polite">Loading audited records…</p>
+        </div>
+        <button class="text-button" id="reset-filters" type="button">Reset filters</button>
+      </div>
+      <div class="filters">
+        <label>
+          <span>Climate domain</span>
+          <select id="climate-filter">
+            <option value="all_positive">Adaptation and mitigation</option>
+            <option value="adaptation">Adaptation only</option>
+            <option value="mitigation">Mitigation only</option>
+            <option value="adaptation_and_mitigation">Both adaptation and mitigation</option>
+          </select>
+        </label>
+        <label>
+          <span>Fiscal year</span>
+          <select id="fy-filter">
+            <option value="all">All fiscal years</option>
+          </select>
+        </label>
+        <label>
+          <span>Evidence threshold</span>
+          <select id="confidence-filter">
+            <option value="high">Higher-confidence climate awards</option>
+            <option value="all">Include candidate climate awards</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Filtered dataset summary">
+      <article class="kpi kpi-blue">
+        <span class="kpi-label">Distinct funding awards</span>
+        <strong id="kpi-contracts">—</strong>
+        <span>contracts, grants and contributions</span>
+      </article>
+      <article class="kpi kpi-marigold">
+        <span class="kpi-label">Funded organizations</span>
+        <strong id="kpi-vendors">—</strong>
+        <span>source names; aliases not yet applied</span>
+      </article>
+      <article class="kpi kpi-olive">
+        <span class="kpi-label">Local and First Nations recipients</span>
+        <strong id="kpi-recipients">—</strong>
+        <span>identified recipients across award types</span>
+      </article>
+      <article class="kpi kpi-stone">
+        <span class="kpi-label">Underlying observations</span>
+        <strong id="kpi-records">—</strong>
+        <span>available for evidence drill-down</span>
+      </article>
+    </section>
+
+    <nav class="section-nav" aria-label="Dashboard sections">
+      <a href="#vendors">Funded organizations</a>
+      <a href="#activities">Activities</a>
+      <a href="#research">Analysis interests</a>
+      <a href="#time">Change over time</a>
+      <a href="#organizations">Governments &amp; ministries</a>
+    </nav>
+
+    <section class="dashboard-section" id="vendors" aria-labelledby="vendors-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Who receives money?</p>
+          <h2 id="vendors-heading">Largest funded organizations and public recipients</h2>
+          <p>Procurement contracts, grants and contribution agreements are one award universe. The main ranking excludes local governments and First Nations by default because they are shown separately as public and Indigenous recipients.</p>
+        </div>
+      </div>
+      <div class="chart-grid chart-grid-wide">
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h3>Funded organizations</h3>
+              <p id="vendor-subtitle">Ranked by number of distinct funding awards</p>
+            </div>
+            <div class="chart-control-stack">
+              <div class="segmented" role="group" aria-label="Funding award ranking metric">
+                <button class="segment active" type="button" data-award-metric="count" aria-pressed="true">Awards</button>
+                <button class="segment" type="button" data-award-metric="value" aria-pressed="false">Value</button>
+              </div>
+            </div>
+          </div>
+          <label class="chart-search">
+            <span>Find any funded organization in this selection</span>
+            <input id="funded-organization-search" type="search" placeholder="e.g. ARC Resources or Button Inc." autocomplete="off">
+          </label>
+          <div class="chart" id="vendor-chart" aria-live="polite"></div>
+          <div class="coverage-note" id="vendor-note"></div>
+          <div class="card-actions">
+            <button class="secondary-button" type="button" data-open-records="vendors">View all award records</button>
+            <div class="download-group" aria-label="Download funded organizations chart">
+              <button class="icon-button" type="button" data-download-chart="vendor-chart" data-format="png">PNG</button>
+              <button class="icon-button" type="button" data-download-chart="vendor-chart" data-format="svg">SVG</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="chart-card">
+          <div class="card-header">
+            <div>
+              <h3>Local and First Nations recipients</h3>
+              <p>Municipalities, regional districts and First Nations across award types</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Recipient ranking metric">
+              <button class="segment active" type="button" data-recipient-metric="count" aria-pressed="true">Awards</button>
+              <button class="segment" type="button" data-recipient-metric="value" aria-pressed="false">Value</button>
+            </div>
+          </div>
+          <div class="chart" id="recipient-chart" aria-live="polite"></div>
+          <div class="coverage-note" id="recipient-note"></div>
+          <div class="card-actions">
+            <button class="secondary-button" type="button" data-open-records="recipients">View recipient awards</button>
+            <div class="download-group" aria-label="Download recipient chart">
+              <button class="icon-button" type="button" data-download-chart="recipient-chart" data-format="png">PNG</button>
+              <button class="icon-button" type="button" data-download-chart="recipient-chart" data-format="svg">SVG</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="dashboard-section alternate" id="activities" aria-labelledby="activities-heading">
+      <div class="section-heading split-heading">
+        <div>
+          <p class="eyebrow">What kind of work?</p>
+          <h2 id="activities-heading">Activity and delivery phase</h2>
+          <p>Separate studying and planning from implementation. Mixed or unsupported classifications remain unknown.</p>
+        </div>
+        <label class="compact-control">
+          <span>Counting layer</span>
+          <select id="activity-layer">
+            <option value="funding_awards">Funding awards</option>
+            <option value="recipient_reported_use">Recipient-reported use</option>
+            <option value="announcement_or_program_commitment">Program announcements</option>
+            <option value="budget_authority">Budget authority</option>
+            <option value="reported_actual_expenditure_control">Reported expenditure controls</option>
+          </select>
+        </label>
+      </div>
+      <div class="chart-grid">
+        <article class="chart-card chart-card-feature">
+          <div class="card-header">
+            <div>
+              <h3>Analysis or implementation?</h3>
+              <p id="delivery-subtitle">Number of distinct funding awards</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Activity chart metric">
+              <button class="segment active" type="button" data-chart-metric="activity" data-metric="count" aria-pressed="true">Count</button>
+              <button class="segment" type="button" data-chart-metric="activity" data-metric="value" aria-pressed="false">Sum of value</button>
+            </div>
+          </div>
+          <div class="chart" id="delivery-chart"></div>
+          <div class="coverage-note" id="delivery-note"></div>
+          <div class="card-actions">
+            <button class="secondary-button" type="button" data-open-records="delivery">View activity records</button>
+            <div class="download-group" aria-label="Download delivery phase chart">
+              <button class="icon-button" type="button" data-download-chart="delivery-chart" data-format="png">PNG</button>
+              <button class="icon-button" type="button" data-download-chart="delivery-chart" data-format="svg">SVG</button>
+            </div>
+          </div>
+        </article>
+        <aside class="definition-card">
+          <p class="eyebrow">Classification guide</p>
+          <dl>
+            <div><dt>Analysis</dt><dd>Studies, assessments, plans, models, research, monitoring and evaluation.</dd></div>
+            <div><dt>Implementation</dt><dd>Construction, retrofits, restoration, equipment, operational delivery and incentives.</dd></div>
+            <div><dt>Enabling</dt><dd>Capacity, engagement, training, communications and administration.</dd></div>
+            <div><dt>Unknown or mixed</dt><dd>Evidence is insufficient or the record clearly combines phases.</dd></div>
+          </dl>
+        </aside>
+      </div>
+    </section>
+
+    <section class="dashboard-section" id="research" aria-labelledby="research-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">What are governments trying to understand?</p>
+          <h2 id="research-heading">Issue areas within analysis</h2>
+          <p>This view uses only records classified as analysis. It shows where studies, assessments, models and planning activity are concentrated; it does not infer that omitted topics received no investment.</p>
+        </div>
+      </div>
+      <article class="chart-card full-width-card">
+        <div class="card-header metric-only-header">
+          <div></div>
+          <div class="segmented" role="group" aria-label="Analysis issue chart metric">
+            <button class="segment active" type="button" data-chart-metric="research" data-metric="count" aria-pressed="true">Count</button>
+            <button class="segment" type="button" data-chart-metric="research" data-metric="value" aria-pressed="false">Sum of value</button>
+          </div>
+        </div>
+        <div class="chart" id="research-chart"></div>
+        <div class="coverage-note" id="research-note"></div>
+        <div class="card-actions">
+          <button class="secondary-button" type="button" data-open-records="research">View analysis records</button>
+          <div class="download-group" aria-label="Download analysis issue chart">
+            <button class="icon-button" type="button" data-download-chart="research-chart" data-format="png">PNG</button>
+            <button class="icon-button" type="button" data-download-chart="research-chart" data-format="svg">SVG</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="dashboard-section alternate" id="time" aria-labelledby="time-heading">
+      <div class="section-heading split-heading">
+        <div>
+          <p class="eyebrow">When is activity recorded?</p>
+          <h2 id="time-heading">Change over fiscal years</h2>
+          <p>Years are Government of B.C. fiscal years, not calendar years. Multi-year awards are counted once in their earliest observed in-scope fiscal year.</p>
+        </div>
+        <label class="compact-control">
+          <span>Counting layer</span>
+          <select id="time-layer">
+            <option value="funding_awards">Funding awards</option>
+            <option value="recipient_reported_use">Recipient-reported use</option>
+            <option value="announcement_or_program_commitment">Program announcements</option>
+            <option value="budget_authority">Budget authority</option>
+            <option value="reported_actual_expenditure_control">Reported expenditure controls</option>
+          </select>
+        </label>
+      </div>
+      <article class="chart-card full-width-card">
+        <div class="card-header metric-only-header">
+          <div></div>
+          <div class="segmented" role="group" aria-label="Fiscal-year chart metric">
+            <button class="segment active" type="button" data-chart-metric="time" data-metric="count" aria-pressed="true">Count</button>
+            <button class="segment" type="button" data-chart-metric="time" data-metric="value" aria-pressed="false">Sum of value</button>
+          </div>
+        </div>
+        <div class="chart" id="time-chart"></div>
+        <div class="coverage-note" id="time-note"></div>
+        <div class="card-actions">
+          <button class="secondary-button" type="button" data-open-records="time">View fiscal-year records</button>
+          <div class="download-group" aria-label="Download fiscal-year chart">
+            <button class="icon-button" type="button" data-download-chart="time-chart" data-format="png">PNG</button>
+            <button class="icon-button" type="button" data-download-chart="time-chart" data-format="svg">SVG</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="dashboard-section" id="organizations" aria-labelledby="organizations-heading">
+      <div class="section-heading split-heading">
+        <div>
+          <p class="eyebrow">Who is commissioning the work?</p>
+          <h2 id="organizations-heading">Governments and ministries</h2>
+          <p>Compare the organizations associated with the selected financial layer. Future municipal and other-government records use the same entity and funding-chain fields.</p>
+        </div>
+        <label class="compact-control">
+          <span>Counting layer</span>
+          <select id="organization-layer">
+            <option value="funding_awards">Funding awards</option>
+            <option value="recipient_reported_use">Recipient-reported use</option>
+            <option value="announcement_or_program_commitment">Program announcements</option>
+            <option value="budget_authority">Budget authority</option>
+            <option value="reported_actual_expenditure_control">Reported expenditure controls</option>
+          </select>
+        </label>
+      </div>
+      <article class="chart-card full-width-card">
+        <div class="card-header metric-only-header">
+          <div></div>
+          <div class="segmented" role="group" aria-label="Government and ministry chart metric">
+            <button class="segment active" type="button" data-chart-metric="organization" data-metric="count" aria-pressed="true">Count</button>
+            <button class="segment" type="button" data-chart-metric="organization" data-metric="value" aria-pressed="false">Sum of value</button>
+          </div>
+        </div>
+        <div class="chart" id="organization-chart"></div>
+        <div class="coverage-note" id="organization-note"></div>
+        <div class="card-actions">
+          <button class="secondary-button" type="button" data-open-records="organizations">View organization records</button>
+          <div class="download-group" aria-label="Download organization chart">
+            <button class="icon-button" type="button" data-download-chart="organization-chart" data-format="png">PNG</button>
+            <button class="icon-button" type="button" data-download-chart="organization-chart" data-format="svg">SVG</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="methodology-strip" aria-labelledby="methodology-strip-heading">
+      <div>
+        <p class="eyebrow">Auditability first</p>
+        <h2 id="methodology-strip-heading">Every result leads back to evidence</h2>
+      </div>
+      <p>Open a record to see its award instrument, entity role, financial stage, amount meaning, confidence fields and source link. Suggested contractor aliases remain unapplied until reviewed.</p>
+      <button class="primary-button" id="browse-all" type="button">Browse filtered records</button>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div>
+      <strong>BC Climate Financial Activity Explorer</strong>
+      <span id="dataset-version">Loading dataset version…</span>
+    </div>
+    <p>Nominal Canadian dollars as reported. Fiscal years are shown as FY YYYY/YY. This is an evidence explorer, not an audited statement of total climate spending.</p>
+  </footer>
+
+  <dialog class="records-dialog" id="records-dialog" aria-labelledby="records-dialog-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">Evidence drill-down</p>
+        <h2 id="records-dialog-title">Records</h2>
+        <p id="records-dialog-subtitle"></p>
+      </div>
+      <button class="close-button" type="button" data-close-dialog="records-dialog" aria-label="Close records">×</button>
+    </div>
+    <div class="dialog-tools">
+      <label>
+        <span class="sr-only">Search records</span>
+        <input id="record-search" type="search" placeholder="Search title, funded organization, recipient or award">
+      </label>
+      <span id="record-result-count"></span>
+    </div>
+    <div class="record-list" id="record-list"></div>
+  </dialog>
+
+  <dialog class="detail-dialog" id="detail-dialog" aria-labelledby="detail-dialog-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">Source record</p>
+        <h2 id="detail-dialog-title">Record details</h2>
+      </div>
+      <button class="close-button" type="button" data-close-dialog="detail-dialog" aria-label="Close record details">×</button>
+    </div>
+    <div id="detail-content"></div>
+  </dialog>
+
+  <dialog class="methodology-dialog" id="methodology-dialog" aria-labelledby="methodology-dialog-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">How to interpret the explorer</p>
+        <h2 id="methodology-dialog-title">Methodology and limitations</h2>
+      </div>
+      <button class="close-button" type="button" data-close-dialog="methodology-dialog" aria-label="Close methodology">×</button>
+    </div>
+    <div class="prose">
+      <h3>Unified funding awards</h3>
+      <p>Procurement contracts, grants and contribution agreements are combined because the instrument does not materially change the research question: who received public climate funding and for what activity? Instrument type remains visible in each record.</p>
+      <h3>Awards and amendments</h3>
+      <p>An award is counted once using its award or contract ID. Repeated disclosures and amendments remain linked as evidence. The displayed value is a representative current or amended ceiling where the evidence supports one; it is not necessarily a payment.</p>
+      <h3>Confidence</h3>
+      <p>The default view requires a positive climate classification and stronger purpose evidence. “Include candidate climate awards” adds provisional climate matches. Value rankings and the four analytical charts sum one non-conflicted representative reported value per award. Candidate mode therefore includes provisional parsed values; these are labelled as reported award values and must not be read as expenditure.</p>
+      <h3>Delivery phase</h3>
+      <p>Analysis, implementation and enabling are assigned using conservative, reproducible text rules. A record remains “Unknown or mixed” when the evidence is insufficient or includes both analysis and implementation signals.</p>
+      <h3>Entity roles and pass-through funding</h3>
+      <p>Municipalities, regional districts and First Nations are shown as recipients even when a source disclosure stores the name in a vendor field. General payment controls remain excluded. Upstream provincial awards and downstream delivery contracts retain separate flow levels so they can be linked without double counting.</p>
+      <h3>Coverage</h3>
+      <p>The explorer reports activity identified in collected sources. Missing activity or a short bar does not establish that a government made no investment. Vendor aliases are suggestions only and are not applied until reviewed.</p>
+    </div>
+  </dialog>
+
+  <dialog class="records-dialog" id="review-registry-dialog" aria-labelledby="review-registry-title">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow">Local review mode</p>
+        <h2 id="review-registry-title">Review edits</h2>
+        <p>Current overrides are separate from the immutable consolidated master. Every save and clear remains in the audit log.</p>
+      </div>
+      <button class="close-button" type="button" data-close-dialog="review-registry-dialog" aria-label="Close review edits">×</button>
+    </div>
+    <div class="review-registry-summary" id="review-registry-summary"></div>
+    <div class="review-registry-list" id="review-registry-list"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
