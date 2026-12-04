@@ -6,7 +6,7 @@ external chart library.
 
 ## Refresh the data
 
-From the `adaptation_spending_db` project folder:
+From the `BC Climate Spending` project folder:
 
 ```powershell
 py -3 src\build_dashboard_data.py

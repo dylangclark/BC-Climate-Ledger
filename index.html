@@ -18,7 +18,7 @@
         <span>PICS data project</span>
       </div>
       <div class="header-actions">
-        <button class="review-mode-button" id="review-registry-button" type="button" hidden>Review edits <span id="review-override-count">0</span></button>
+        <button class="review-mode-button" id="review-registry-button" type="button" hidden>Pending reviews <span id="review-override-count">0</span></button>
         <button class="text-button" id="methodology-button" type="button">Methodology &amp; limits</button>
       </div>
     </div>
@@ -395,8 +395,8 @@
     <div class="dialog-header">
       <div>
         <p class="eyebrow">Local review mode</p>
-        <h2 id="review-registry-title">Review edits</h2>
-        <p>Current overrides are separate from the immutable consolidated master. Every save and clear remains in the audit log.</p>
+        <h2 id="review-registry-title">Pending reviews</h2>
+        <p>Saving commits a decision to the registry that feeds the dashboard, removes it from this list and locks the record. Every commit remains in the audit log.</p>
       </div>
       <button class="close-button" type="button" data-close-dialog="review-registry-dialog" aria-label="Close review edits">×</button>
     </div>

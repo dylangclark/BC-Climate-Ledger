@@ -141,8 +141,9 @@ function reportedValueEligible(item, layer) {
   const amount = Number(item.amount || 0);
   if (!Number.isFinite(amount) || amount <= 0 || item.data_confidence === "conflicted") return false;
   // Award rows already collapse amendments and repeated disclosures to one
-  // representative value. Other layers retain strict additive-use rules.
-  if (layer === "funding_awards") return true;
+  // representative value. Financial confidence still gates dollar tabulation;
+  // candidate climate scope never makes an unverified amount additive.
+  if (layer === "funding_awards") return item.value_eligible === true;
   // LGCAP responses are a separate recipient-reported-use layer. Sum only
   // reconciled additive components. These combine spent/planned or
   // spent/committed amounts and must not be presented as expenditure.
@@ -173,7 +174,7 @@ function groupCountAndValue(items, labelFn, layer) {
 function dualMetricCoverageNote(items, layer) {
   const covered = items.filter((item) => reportedValueEligible(item, layer)).length;
   if (layer === "funding_awards") {
-    return `Dollar totals use one representative reported value for ${fmtNumber(covered)} of ${fmtNumber(items.length)} awards. They are award ceilings or commitments, not expenditure; candidate mode includes provisional parsed values.`;
+    return `Dollar totals use one source-supported representative value for ${fmtNumber(covered)} of ${fmtNumber(items.length)} distinct awards. Initial values, amendment amounts and repeated disclosures are not added to amended totals. These are award ceilings or commitments, not expenditure.`;
   }
   if (layer === "recipient_reported_use") {
     return `Dollar totals use ${fmtNumber(covered)} of ${fmtNumber(items.length)} reconciled recipient-reported components. LGCAP responses combine spent/planned or spent/committed amounts; they are not audited expenditure and are kept separate from funding awards.`;
@@ -278,7 +279,7 @@ function renderDashboard() {
     : vendorData;
   $("#vendor-subtitle").textContent = state.awardMetric === "count"
     ? "Ranked by number of distinct funding awards"
-    : "Ranked by representative reported award value; candidate mode includes provisional parsed values";
+    : "Ranked by source-supported representative award value";
   $("#vendor-note").textContent = organizationQuery
     ? (visibleVendorData.length
       ? `Showing ${fmtNumber(visibleVendorData.length)} matching organization${visibleVendorData.length === 1 ? "" : "s"} in the current confidence and climate selection.`
@@ -412,7 +413,7 @@ function detailField(label, value) {
 }
 
 function reviewOptionLabel(value) {
-  if (!value) return "No override — use generated value";
+  if (!value) return "Keep generated value";
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
@@ -422,10 +423,29 @@ function reviewSelect(field, label, overrideValue, generatedValue) {
   return `<label><span>${escapeHtml(label)}</span><select name="${escapeHtml(field)}">${options}</select><small class="generated-value">Generated: ${escapeHtml(generatedValue || "Not stated")}</small></label>`;
 }
 
-function reviewEditorMarkup(record, linkedAward, override) {
+function committedDecisionMarkup(decision) {
+  const fields = Object.entries(decision)
+    .filter(([key, value]) => value && !["observation_id", "reviewer", "reviewer_notes", "updated_at"].includes(key))
+    .map(([key, value]) => detailField(key.replaceAll("_", " "), String(value).replaceAll("_", " ")))
+    .join("");
   return `<section class="review-editor" aria-labelledby="review-editor-title">
     <div class="review-editor-heading">
-      <div><h3 id="review-editor-title">Edit backend registry</h3><p>Blank fields retain the generated classification. Saving writes an override, appends the audit log and rebuilds the static dashboard.</p></div>
+      <div><h3 id="review-editor-title">Committed review decision</h3><p>This decision is locked in the registry that feeds the generated dashboard. It no longer appears in Pending reviews.</p></div>
+      <span class="review-editor-badge">Committed</span>
+    </div>
+    ${fields ? `<dl class="detail-grid">${fields}</dl>` : ""}
+    ${decision.reviewer ? `<p><strong>Reviewer:</strong> ${escapeHtml(decision.reviewer)}</p>` : ""}
+    ${decision.reviewer_notes ? `<div class="evidence-block"><h3>Reviewer notes</h3><p>${escapeHtml(decision.reviewer_notes)}</p></div>` : ""}
+    <p class="review-save-status">Committed ${escapeHtml(decision.updated_at || "time not recorded")}</p>
+  </section>`;
+}
+
+function reviewEditorMarkup(record, linkedAward, reviewState) {
+  const override = reviewState.values || {};
+  if (reviewState.locked) return committedDecisionMarkup(override);
+  return `<section class="review-editor" aria-labelledby="review-editor-title">
+    <div class="review-editor-heading">
+      <div><h3 id="review-editor-title">Commit review decision</h3><p>Blank fields retain the generated classification. Saving commits this decision, removes it from Pending reviews, locks the record and rebuilds the static dashboard.</p></div>
       <span class="review-editor-badge">Local only</span>
     </div>
     <form id="review-editor-form">
@@ -445,29 +465,31 @@ function reviewEditorMarkup(record, linkedAward, override) {
         <label class="full-row"><span>Reviewer notes</span><textarea name="reviewer_notes" maxlength="4000" placeholder="Why is this correction needed?">${escapeHtml(override.reviewer_notes || "")}</textarea></label>
       </div>
       <div class="review-form-actions">
-        <span class="review-save-status" id="review-save-status">${override.updated_at ? `Last saved ${escapeHtml(override.updated_at)}` : "No saved override"}</span>
-        <div><button class="danger-button" id="clear-review-override" type="button"${override.updated_at ? "" : " disabled"}>Clear override</button> <button class="primary-button" type="submit">Save and rebuild</button></div>
+        <span class="review-save-status" id="review-save-status">Not yet committed</span>
+        <div><button class="primary-button" type="submit">Save decision</button></div>
       </div>
     </form>
   </section>`;
 }
 
 async function fetchReviewRecord(observationId) {
-  if (!reviewEditor.enabled) return {};
+  if (!reviewEditor.enabled) return { values: {}, locked: false };
   const response = await fetch(`/api/review/record/${encodeURIComponent(observationId)}`, { cache: "no-store" });
   if (!response.ok) throw new Error("The local review registry could not be loaded.");
   const payload = await response.json();
-  return payload.override || {};
+  return {
+    values: payload.locked ? (payload.decision || {}) : (payload.override || {}),
+    locked: Boolean(payload.locked),
+  };
 }
 
-async function saveReviewOverride(record, revision, form, clear = false) {
+async function saveReviewDecision(record, revision, form) {
   const status = $("#review-save-status");
   const submit = form.querySelector('[type="submit"]');
-  status.textContent = clear ? "Clearing override and rebuilding…" : "Saving override and rebuilding…";
+  status.textContent = "Committing decision and rebuilding…";
   submit.disabled = true;
   const values = {};
-  for (const [key, value] of new FormData(form).entries()) values[key] = clear && key !== "reviewer" ? "" : String(value);
-  if (clear) values.reviewer_notes = "";
+  for (const [key, value] of new FormData(form).entries()) values[key] = String(value);
   try {
     const response = await fetch(`/api/review/record/${encodeURIComponent(record.id)}`, {
       method: "POST",
@@ -476,7 +498,7 @@ async function saveReviewOverride(record, revision, form, clear = false) {
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "The review edit could not be saved.");
-    showToast(clear ? "Override cleared; dashboard rebuilt." : "Override saved; dashboard rebuilt.");
+    showToast("Decision committed, locked and removed from Pending reviews.");
     window.setTimeout(() => window.location.reload(), 650);
   } catch (error) {
     status.textContent = error.message;
@@ -484,14 +506,14 @@ async function saveReviewOverride(record, revision, form, clear = false) {
   }
 }
 
-function bindReviewEditor(record, override) {
+function bindReviewEditor(record, reviewState) {
+  if (reviewState.locked) return;
   const form = $("#review-editor-form");
   if (!form) return;
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    saveReviewOverride(record, override.updated_at || "", form, false);
+    saveReviewDecision(record, reviewState.values?.updated_at || "", form);
   });
-  $("#clear-review-override").addEventListener("click", () => saveReviewOverride(record, override.updated_at || "", form, true));
 }
 
 async function hydrateRecord(record) {
@@ -515,10 +537,10 @@ async function showDetail(coreRecord) {
     showToast("The extended evidence fields could not be loaded; core record fields are still shown.");
   }
   const linkedAward = awardByRecordId.get(record.id) || (record.contract ? awardById.get(record.contract) : null);
-  let reviewOverride = {};
+  let reviewState = { values: {}, locked: false };
   if (reviewEditor.enabled) {
     try {
-      reviewOverride = await fetchReviewRecord(record.id);
+      reviewState = await fetchReviewRecord(record.id);
     } catch (error) {
       console.error(error);
       showToast(error.message);
@@ -561,8 +583,8 @@ async function showDetail(coreRecord) {
     ${record.evidence ? `<div class="evidence-block"><h3>Evidence excerpt</h3><p>${escapeHtml(record.evidence)}</p></div>` : ""}
     ${record.notes ? `<div class="evidence-block"><h3>Notes</h3><p>${escapeHtml(record.notes)}</p></div>` : ""}
     ${sourceLink}
-    ${reviewEditor.enabled ? reviewEditorMarkup(record, linkedAward, reviewOverride) : ""}`;
-  if (reviewEditor.enabled) bindReviewEditor(record, reviewOverride);
+    ${reviewEditor.enabled ? reviewEditorMarkup(record, linkedAward, reviewState) : ""}`;
+  if (reviewEditor.enabled) bindReviewEditor(record, reviewState);
   $("#detail-dialog").showModal();
 }
 
@@ -675,39 +697,25 @@ async function loadReviewStatus() {
     reviewEditor = await response.json();
     if (!reviewEditor.enabled) return;
     $("#review-registry-button").hidden = false;
-    $("#review-override-count").textContent = fmtNumber(reviewEditor.override_count);
+    $("#review-override-count").textContent = fmtNumber(reviewEditor.pending_count ?? reviewEditor.override_count);
   } catch (_error) {
     // Static GitHub Pages intentionally has no review API.
   }
 }
 
-async function clearRegistryOverride(row) {
-  const values = { reviewer: row.reviewer || "", reviewer_notes: "" };
-  for (const field of Object.keys(reviewEditor.vocab || {})) values[field] = "";
-  const response = await fetch(`/api/review/record/${encodeURIComponent(row.observation_id)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ revision: row.updated_at || "", values }),
-  });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || "The override could not be cleared.");
-  showToast("Override cleared; dashboard rebuilt.");
-  window.setTimeout(() => window.location.reload(), 650);
-}
-
 async function openReviewRegistry() {
   const dialog = $("#review-registry-dialog");
   const list = $("#review-registry-list");
-  list.innerHTML = `<p class="empty-chart">Loading review edits…</p>`;
+  list.innerHTML = `<p class="empty-chart">Loading pending reviews…</p>`;
   dialog.showModal();
   try {
     const response = await fetch("/api/review/overrides", { cache: "no-store" });
     if (!response.ok) throw new Error("The review registry could not be loaded.");
     const payload = await response.json();
     const rows = payload.overrides || [];
-    $("#review-registry-summary").textContent = `${fmtNumber(rows.length)} active override${rows.length === 1 ? "" : "s"}. Clearing an override restores generated values but does not remove its audit history.`;
+    $("#review-registry-summary").textContent = `${fmtNumber(rows.length)} pending review${rows.length === 1 ? "" : "s"}. Saving a decision commits and removes it from this list. ${fmtNumber(reviewEditor.committed_count || 0)} decisions are already locked.`;
     if (!rows.length) {
-      list.innerHTML = `<p class="empty-chart">No active overrides.</p>`;
+      list.innerHTML = `<p class="empty-chart">No pending reviews.</p>`;
       return;
     }
     list.innerHTML = rows.map((row, index) => {
@@ -717,21 +725,12 @@ async function openReviewRegistry() {
         .map(([key]) => key.replaceAll("_", " "));
       return `<article class="review-registry-item">
         <div><h3>${escapeHtml(record?.title || row.observation_id)}</h3><p>${escapeHtml(row.observation_id)} · ${escapeHtml(row.updated_at || "time not recorded")}</p><p>${escapeHtml(changed.join(", ") || "Notes only")}${row.reviewer ? ` · ${escapeHtml(row.reviewer)}` : ""}</p></div>
-        <div class="review-registry-actions">${record ? `<button class="secondary-button" type="button" data-open-review-record="${escapeHtml(row.observation_id)}">Open</button>` : ""}<button class="danger-button" type="button" data-clear-review-index="${index}">Clear</button></div>
+        <div class="review-registry-actions">${record ? `<button class="secondary-button" type="button" data-open-review-record="${escapeHtml(row.observation_id)}">Open</button>` : ""}</div>
       </article>`;
     }).join("");
     $$('[data-open-review-record]', list).forEach((button) => button.addEventListener("click", () => {
       dialog.close();
       showDetail(recordById.get(button.dataset.openReviewRecord));
-    }));
-    $$('[data-clear-review-index]', list).forEach((button) => button.addEventListener("click", async () => {
-      button.disabled = true;
-      try {
-        await clearRegistryOverride(rows[Number(button.dataset.clearReviewIndex)]);
-      } catch (error) {
-        button.disabled = false;
-        showToast(error.message);
-      }
     }));
   } catch (error) {
     list.innerHTML = `<p class="empty-chart">${escapeHtml(error.message)}</p>`;
